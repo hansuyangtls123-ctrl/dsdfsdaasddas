@@ -1,0 +1,146 @@
+-- Proto-Crack for Rivals (Delta Executor Compatible)
+-- 1번 + 2번 즉시 실행 + 3번 로더 포함
+
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+if game.GameId ~= 6035872082 then
+    warn("Rivals 전용 스크립트입니다.")
+    return
+end
+
+print("Proto-Crack 시작중...")
+
+-- ==================== 2번: Anticheat Disabler ====================
+local success, err = pcall(function()
+    assert(getgc, "executor missing getgc")
+    assert(debug and debug.info, "executor missing debug.info")
+    assert(hookfunction, "executor missing hookfunction")
+    assert(getconnections, "executor missing getconnections")
+    assert(newcclosure, "executor missing newcclosure")
+
+    local Players = game:GetService("Players")
+    local LocalPlayer = Players.LocalPlayer
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local LogService = game:GetService("LogService")
+    local ScriptContext = game:GetService("ScriptContext")
+
+    -- AnalyticsPipelineController 후킹
+    task.spawn(function()
+        local hooked = 0
+        for _, v in pairs(getgc(true)) do
+            if typeof(v) == "function" then
+                local ok, src = pcall(function()
+                    return debug.info(v, "s")
+                end)
+                if ok and type(src) == "string" and string.find(src, "AnalyticsPipelineController") then
+                    hooked += 1
+                    hookfunction(v, newcclosure(function(...)
+                        return wait(9e9)
+                    end))
+                end
+            end
+        end
+        print("Hanged " .. hooked .. " Analytics functions")
+    end)
+
+    -- Analytics Remote 후킹
+    task.spawn(function()
+        local ok, remote = pcall(function()
+            return ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("AnalyticsPipeline", 5):WaitForChild("RemoteEvent", 5)
+        end)
+        if ok and remote then
+            local hooked = 0
+            for _, conn in pairs(getconnections(remote.OnClientEvent)) do
+                if conn and conn.Function then
+                    pcall(function()
+                        hookfunction(conn.Function, newcclosure(function(...) end))
+                        hooked += 1
+                    end)
+                end
+            end
+            print("Hooked " .. hooked .. " anticheat remotes")
+        end
+    end)
+
+    -- LogService 후킹
+    task.spawn(function()
+        local hooked = 0
+        for _, conn in pairs(getconnections(LogService.MessageOut)) do
+            if conn and conn.Function then
+                pcall(function()
+                    hookfunction(conn.Function, newcclosure(function(...) end))
+                    hooked += 1
+                end)
+            end
+        end
+        print("Hooked " .. hooked .. " MessageOut")
+    end)
+
+    -- Error 후킹
+    task.spawn(function()
+        local hooked = 0
+        for _, conn in ipairs(getconnections(ScriptContext.Error)) do
+            pcall(function()
+                conn:Disable()
+                hooked += 1
+            end)
+        end
+        print("Disabled " .. hooked .. " error connections")
+        pcall(function()
+            hookfunction(ScriptContext.Error.Connect, newcclosure(function(...) return nil end))
+        end)
+    end)
+
+    -- Kick 방어
+    task.spawn(function()
+        local KickNames = {"Kick", "kick"}
+        for _, name in ipairs(KickNames) do
+            local fn = LocalPlayer[name]
+            if type(fn) == "function" then
+                hookfunction(fn, newcclosure(function(self, ...)
+                    if self == LocalPlayer then return end
+                    return fn(self, ...)
+                end))
+            end
+        end
+    end)
+
+    print("Anticheat Disabler 완료!")
+end)
+
+if not success then
+    warn("Anticheat Disabler 실패: " .. tostring(err))
+else
+    game:GetService("StarterGui"):SetCore("SendNotification", {
+        Title = "Proto-Crack",
+        Text = "Anticheat 제거 완료!",
+        Duration = 5
+    })
+end
+
+-- ==================== 1번: No Cool Time Patch ====================
+print("No Cool Time 패치 적용중...")
+local patch = {
+    AttackCooldown = 0.000000001,
+    UseDelay = 0.000000005,
+    Cooldown = 0.000000001,
+    HeavyAttackCooldown = 0.000000003,
+    SpinCooldown = 0.000000005,
+}
+
+for key, val in pairs(patch) do
+    pcall(function()
+        setgc(key, val)
+    end)
+end
+print("No Cool Time 패치 완료!")
+
+-- ==================== 3번: vmogzu Rival Script Loader ====================
+print("Rival Script Hub 로드중...")
+pcall(function()
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/vmogzu/source/refs/heads/main/rival"))()
+end)
+
+print("Proto-Crack loaded")
